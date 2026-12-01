@@ -134,9 +134,13 @@ describe("negative controls of the principal matrix (#14949)", () => {
   test("#given a refused cell with no scenario, or one that touches a port #then the refusal check names it", () => {
     if (refusal === undefined) throw new Error("no refusal")
     const gone = editScenario(refusal.scenario, () => undefined)
-    expect(refusalScenarioProblems(REFUSALS, BEHAVIOUR_CHANGES, gone).join("\n")).toContain("no scenario")
+    expect(refusalScenarioProblems(REFUSALS, BEHAVIOUR_CHANGES, gone, PRINCIPAL_MATRIX).join("\n")).toContain(
+      "no scenario",
+    )
     const effect = editScenario(refusal.scenario, (s) => ({ ...s, expect: s.expect.map((e) => ({ ...e, count: 1 })) }))
-    expect(refusalScenarioProblems(REFUSALS, BEHAVIOUR_CHANGES, effect).join("\n")).toContain("before any side effect")
+    expect(refusalScenarioProblems(REFUSALS, BEHAVIOUR_CHANGES, effect, PRINCIPAL_MATRIX).join("\n")).toContain(
+      "before any side effect",
+    )
   })
 
   // #14954: a root built for a principal the matrix ALLOWS on the row is that cell's evidence (the session column of 4.1);

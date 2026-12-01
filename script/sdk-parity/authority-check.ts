@@ -302,6 +302,7 @@ export function refusalScenarioProblems(
   refusals: readonly Refusal[],
   changes: readonly BehaviourChange[],
   files: readonly ScenarioTableFile[],
+  lines: readonly MatrixLine[],
 ): string[] {
   const problems: string[] = []
   const byId = new Map(files.flatMap((file) => file.scenarios).map((scenario) => [scenario.id, scenario]))
@@ -326,9 +327,28 @@ export function refusalScenarioProblems(
     if (scenario.expect.length === 0 || scenario.expect.some((expectation) => expectation.count !== 0))
       problems.push(`${at}: a refusal is answered before any side effect; every expectation counts 0 calls`)
   }
+  // A root built for a principal is a refusal's evidence, or an allowed cell's (#14954): a line on the scenario's row, its
+  // input (if it names one) the scenario's own, allows that principal there.
+  const allows = (scenario: TableScenario): boolean =>
+    lines.some((line) => {
+      const kind = String(scenario.principal?.kind)
+      return (
+        (line.rows as readonly string[]).includes(scenario.row) &&
+        Object.hasOwn(line.cells, kind) &&
+        line.cells[kind as keyof MatrixLine["cells"]].outcome === "allow" &&
+        Object.entries(line.input ?? {}).every(([field, value]) => scenario.input[field] === value)
+      )
+    })
   for (const scenario of files.flatMap((file) => file.scenarios))
-    if (scenario.principal !== undefined && scenario.change === undefined && !expected.has(scenario.id))
-      problems.push(`scenario ${scenario.id}: builds its root for a principal, but no cell of the matrix refuses it`)
+    if (
+      scenario.principal !== undefined &&
+      scenario.change === undefined &&
+      !expected.has(scenario.id) &&
+      !allows(scenario)
+    )
+      problems.push(
+        `scenario ${scenario.id}: builds its root for a principal, but no cell of the matrix refuses or allows it`,
+      )
   return problems
 }
 
