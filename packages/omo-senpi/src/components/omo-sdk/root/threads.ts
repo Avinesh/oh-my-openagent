@@ -162,6 +162,7 @@ const SESSION_CALLS = [
   "threads.receipt",
   "threads.send",
   "threads.sendAndFollow",
+  "threads.create",
 ] as const
 
 const LIST = [
