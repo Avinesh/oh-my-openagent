@@ -1,6 +1,7 @@
 import { join } from "node:path"
 
 import type { DeviceService, RemoteAttach, RemoteClientDeps } from "../../remote"
+import type { RemoteSender } from "../../remote/types"
 
 import { createGatewayStore, type GatewayStore } from "../gateway/store"
 import type { ProvenanceWorkspaces } from "../gateway/provenance-resolver"
@@ -17,8 +18,18 @@ import { guarded, thrown } from "./failures"
 import { createKeyed } from "./keyed"
 import type { UnexpectedPort } from "../../omo-sdk/unexpected-port"
 
+/**
+ * The session a core acts as (security design 4.1, the session column): its durable id, fixed when the root is built, and
+ * what its current run knows, as the thread tools read it. Absent, the core acts as the script `cli:<uid>`.
+ */
+export type SessionCaller = { readonly id: string } & Pick<
+  ThreadToolSurfaceOptions,
+  "callerTurnId" | "callerName" | "callerCause" | "callerChainHop" | "callerReplyTargets" | "callerReplySenders"
+>
+
 export type ThreadCoreOptions = {
   readonly agentDir: string
+  readonly session?: SessionCaller
   /** The caller's working directory: the workspace a call without `all_scope` is scoped to. */
   readonly cwd: string
   /** The OS account: a POSIX uid, or a Windows account SID. */
@@ -57,13 +68,24 @@ export type ThreadCoreOptions = {
 export type ThreadCoreContext = ReturnType<typeof createThreadCoreContext>
 
 export function createThreadCoreContext(given: ThreadCoreOptions) {
+  const { session } = given
+  // The remote client's sender (design B2): the session itself, or the script's cli:<uid>.
+  const remoteSender: RemoteSender =
+    session === undefined ? { kind: "cli", uid: String(given.uid) } : { kind: "session", id: session.id }
   const built =
     given.remote === undefined && given.remoteSource !== undefined
-      ? createRootRemoteSurface(given.remoteSource, { kind: "cli", uid: String(given.uid) })
+      ? createRootRemoteSurface(given.remoteSource, remoteSender)
       : undefined
   // Every operation reads the surface from `options.remote`, and dispose closes it there, the root's own included.
   const options: ThreadCoreOptions = built === undefined ? given : { ...given, remote: built }
-  const principal = `cli:${options.uid}`
+  // Who every operation acts as: the session, as its thread tools act (`session:<id>`, its own id as the caller), or the
+  // script, which has no session (`cli:<uid>`, the unknown caller) and sends as the operator.
+  const principal = session === undefined ? `cli:${options.uid}` : `session:${session.id}`
+  const callerId = session?.id ?? UNKNOWN_CALLER
+  const sender =
+    session === undefined
+      ? ({ kind: "operator", uid: options.uid, user: options.user } as const)
+      : ({ kind: "session", id: session.id } as const)
   const env = { ...(options.env ?? process.env), OMO_CODING_AGENT_DIR: options.agentDir }
   const engineStatusAll = options.engineStatusAll
   // The thread client loads from its sidecar (`#omo-thread-client-runtime`) on the first host operation, the same file
@@ -95,8 +117,9 @@ export function createThreadCoreContext(given: ThreadCoreOptions) {
     ...(workspaces === undefined ? {} : { loadProvenanceWorkspaces: () => workspaces }),
     stateDirectory: options.agentDir,
     sessionsDirectory: () => join(options.agentDir, "sessions"),
-    callerSessionId: () => UNKNOWN_CALLER,
+    callerSessionId: () => callerId,
     callerWorkspaceRoot: () => options.cwd,
+    ...(session === undefined ? {} : runContext(session)),
     now,
     sameDeviceWake: lazySameDeviceWake({
       options: {},
@@ -130,5 +153,26 @@ export function createThreadCoreContext(given: ThreadCoreOptions) {
     )
   const fault = (error: unknown) => thrown(error, options.onUnexpected)
   const keyed = createKeyed(store, principal, now, options.onUnexpected)
-  return { options, principal, env, host, store, surface, view, pipeline, controls, guard, fault, keyed }
+  return {
+    options,
+    principal,
+    callerId,
+    sender,
+    remoteSender,
+    env,
+    host,
+    store,
+    surface,
+    view,
+    pipeline,
+    controls,
+    guard,
+    fault,
+    keyed,
+  }
+}
+
+/** The session's run context the surface reads (turn, name, cause, hop, reply senders): what was given, nothing else. */
+function runContext({ id: _id, ...run }: SessionCaller): Partial<ThreadToolSurfaceOptions> {
+  return Object.fromEntries(Object.entries(run).filter(([, port]) => port !== undefined))
 }

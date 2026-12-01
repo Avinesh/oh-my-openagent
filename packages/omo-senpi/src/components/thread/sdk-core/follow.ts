@@ -56,7 +56,7 @@ export function createRemoteSession(context: ThreadCoreContext, { resolveThread,
     const { thisDeviceSession } = await import("#omo-thread-client-runtime")
     const handle = thread as ThreadHandle
     const local = thisDeviceSession({
-      sender: { kind: "cli", uid: String(context.options.uid) },
+      sender: context.remoteSender,
       ...(context.options.remoteTimers === undefined ? {} : { timers: context.options.remoteTimers }),
       onUnexpected: (error: unknown) => void reportUnexpected(context.options.onUnexpected, error),
       thread: handle,

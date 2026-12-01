@@ -16,6 +16,7 @@ import type {
 import type { RemoteThreadSurface } from "../../thread/remote/ports"
 import type { RootRemoteSource } from "../../thread/remote/root-remote"
 import type { ThreadCore } from "../../thread/sdk-core"
+import type { SessionCaller } from "../../thread/sdk-core/context"
 import type { ThreadHost } from "../../thread/tools/ports"
 import type {
   CallOptions,
@@ -36,7 +37,7 @@ import type { UnexpectedPort } from "../unexpected-port"
 import { extensionFailure } from "./extension-codes"
 import type { Members, NamespaceServing } from "./members"
 import { notImplemented } from "./not-implemented"
-import { onRoot, threadFailure, threadToolFailureOf } from "./thread-failures"
+import { threadFailure, threadToolFailureOf } from "./thread-failures"
 import type { RuntimeFileLoaders } from "./runtime-file"
 import type { SessionResolution } from "../../thread/sdk-core/resolution"
 import { mayReadThreads } from "./refusal-candidates"
@@ -64,6 +65,8 @@ export type ThreadPorts = {
    * A port that wrote the details to a local file answers that file's path, and the fixed message names it.
    */
   readonly onUnexpected?: UnexpectedPort
+  /** A session root's run context (turn, name, cause, hop, reply senders), as the thread tools read their caller's. */
+  readonly caller?: Omit<SessionCaller, "id">
 }
 
 type Input = Readonly<Record<string, unknown>>
@@ -142,6 +145,12 @@ const UNEXPECTED: OmoFailure = {
 
 const sessionFailure = (error: Parameters<typeof threadFailure>[0]): OmoFailure =>
   error.code === "internal_error" ? UNEXPECTED : threadFailure(error)
+
+/**
+ * The calls a session root serves over the same members as a script (security design 4.1 and 4.6, the session column),
+ * the resolution calls projected; the boundary refuses the session's refused cells before any member.
+ */
+const SESSION_CALLS = ["threads.resolve", "threads.locate", "devices.resolve", "threads.aliases.resolve"] as const
 
 const LIST = [
   "all_scope",
@@ -338,16 +347,20 @@ export function threadsNamespace(options: {
   const { use, runtimeOf, disposing, dispose } = threadCoreAccess({
     loadThreadsRuntime: options.loadThreadsRuntime,
     onUnexpected: options.ports?.onUnexpected,
-    construct: (runtime) =>
-      runtime.createThreadCore({
+    construct: (runtime) => {
+      const { caller, ...ports } = options.ports ?? {}
+      return runtime.createThreadCore({
         agentDir: options.agentDir,
         cwd: options.cwd,
         uid: options.uid,
         user: options.user,
         env: env(options),
         ...options.threads,
-        ...options.ports,
-      }),
+        ...ports,
+        // A session root's core acts as that session, as its thread tools do (security design 4.1).
+        ...(options.principal.kind === "session" ? { session: { ...caller, id: options.principal.session_id } } : {}),
+      })
+    },
     // The caller's remote sessions and store are the root's to release even when no thread call ever built the core.
     disposePorts: async () => {
       await options.ports?.remote?.sessions.close?.().catch(() => undefined)
@@ -358,10 +371,16 @@ export function threadsNamespace(options: {
   // before the call's write changed nothing and answers cancelled or timeout; one after it is the core's own answer
   // (idempotency_uncertain), never that it stopped.
   const stopFor = (call: CallOptions) => waitSignal(call, options.ports?.remoteTimers)
+  // A session's core failure carries no exception text and no log path (ruling B8): its internal_error is fixed text.
+  const failureOf = options.principal.kind === "session" ? sessionFailure : threadFailure
+  const toRoot = <R extends { readonly kind: string }>(answer: R): Exclude<R, { readonly kind: "error" }> | OmoFailure =>
+    answer.kind === "error"
+      ? failureOf((answer as unknown as { readonly error: Parameters<typeof threadFailure>[0] }).error)
+      : (answer as Exclude<R, { readonly kind: "error" }>)
   const stoppedOr = <R extends { readonly kind: string }>(
     answer: { readonly kind: string },
     stop: AbortSignal | undefined,
-  ) => (answer.kind === "stopped" ? stoppedBy(stop as AbortSignal) : onRoot(answer as R))
+  ) => (answer.kind === "stopped" ? stoppedBy(stop as AbortSignal) : toRoot(answer as R))
   const aliasResolved = async (
     input: RootCallInput<"threads.aliases.resolve">,
     call: CallOptions,
@@ -372,7 +391,7 @@ export function threadsNamespace(options: {
       await use(async (core) => {
         const held = await core.aliases.resolve(input, stop)
         if (held.kind === "stopped") return stoppedBy(stop as AbortSignal)
-        if (held.kind === "error") return threadFailure(held.error)
+        if (held.kind === "error") return failureOf(held.error)
         return { kind: "ok" as const, thread: held.thread, alias: input.alias, device: held.device }
       }),
     )
@@ -394,43 +413,7 @@ export function threadsNamespace(options: {
       return UNEXPECTED
     }
   }
-  // A session reaches the resolution calls only, projected to what the owner decided (security design 4.6, revision 22;
-  // the owner's ruling B on T1a review LOW 1). The projections run in the thread core (sdk-core/resolution.ts); the root
-  // hands it the caller and its matrix answer for a candidate's preview. Every other allowed cell of a session or another
-  // principal is slice T2's or X1b's (design lane ruling), and the refused cells are answered before this at the root.
-  if (options.principal.kind === "session") {
-    const session: SessionResolution = {
-      caller: { kind: "session", id: options.principal.session_id },
-      reads: mayReadThreads(options.principal.kind),
-    }
-    return {
-      members: {
-        "threads.resolve": async (input) => {
-          const decided = await use(async (core) => core.resolveForSession(input, session))
-          if (!decided.ran) return decided.refusal
-          return decided.value.kind === "error" ? sessionFailure(decided.value.error) : decided.value
-        },
-        "threads.locate": async (input) => {
-          const located = await use(async (core) => core.locateForSession(input, session))
-          if (!located.ran) return located.refusal
-          return located.value.kind === "error" ? sessionFailure(located.value.error) : located.value
-        },
-        "devices.resolve": async (input) => {
-          const resolved = await resolvedDevice(input.device, session)
-          return resolved.kind === "error" ? resolved : { kind: "ok", value: { id: resolved.value.id } }
-        },
-        // Identifiers only (security design 4.6): the holder's thread id and device id.
-        "threads.aliases.resolve": async (input, options = {}) => await aliasResolved(input, options),
-      },
-      releaseLocated: async () => ({ success: false, error: "sender_not_allowed" }),
-      handOver: async () => NO_SESSION_CONTROL,
-      setMetadata: async () => NO_SESSION_CONTROL,
-      backlog: async () => NO_SESSION_CONTROL,
-      disposing,
-      dispose,
-    }
-  }
-  if (options.principal.kind !== "script" && options.principal.kind !== "person")
+  if (options.principal.kind !== "script" && options.principal.kind !== "person" && options.principal.kind !== "session")
     return {
       members: {},
       releaseLocated: async () => ({ success: false, error: "sender_not_allowed" }),
@@ -441,33 +424,33 @@ export function threadsNamespace(options: {
   const members: Members = {
     "threads.list": async (input = {}) =>
       (await unbuilt("threads.list", input, LIST)) ??
-      answered(await use(async (core) => onRoot((await core.list(input)) as result.ThreadListResult))),
+      answered(await use(async (core) => toRoot((await core.list(input)) as result.ThreadListResult))),
     // A read whose core takes neither option, so the root honours signal and deadline_ms on its answer.
     "threads.read": answeredInTime(
       async (input: RootCallInput<"threads.read">) =>
         (await unbuilt("threads.read", input, READ)) ??
-        answered(await use(async (core) => onRoot((await core.read(input)) as result.ThreadReadResult))),
+        answered(await use(async (core) => toRoot((await core.read(input)) as result.ThreadReadResult))),
     ),
     // thread_read's wait and receipt branches, each the core's one body the tool runs (omo#14943 D2).
     "threads.readAfterWait": async (input) =>
       answered(
-        await use(async (core) => onRoot((await core.readAfterWait(input)) as result.ThreadReadAfterWaitResult)),
+        await use(async (core) => toRoot((await core.readAfterWait(input)) as result.ThreadReadAfterWaitResult)),
       ),
     "threads.receipt": async (input) =>
-      answered(await use(async (core) => onRoot((await core.receipt(input)) as result.ThreadReceiptResult))),
+      answered(await use(async (core) => toRoot((await core.receipt(input)) as result.ThreadReceiptResult))),
     // A pure read whose core takes neither option, so the root honours signal and deadline_ms on its answer.
     "threads.messages": answeredInTime(async (input: RootCallInput<"threads.messages">) =>
-      answered(await use(async (core) => onRoot((await core.messages(input)) as result.ThreadMessagesResult))),
+      answered(await use(async (core) => toRoot((await core.messages(input)) as result.ThreadMessagesResult))),
     ),
     "threads.send": async (input) => {
       if (input?.author !== undefined) {
         const runtime = await runtimeOf()
         if (isFailure(runtime)) return runtime
-        return threadFailure(runtime.authorRefusal)
+        return failureOf(runtime.authorRefusal)
       }
       return (
         (await unbuilt("threads.send", input, SEND)) ??
-        answered(await use(async (core) => onRoot(await core.send(input))))
+        answered(await use(async (core) => toRoot(await core.send(input))))
       )
     },
     "devices.resolve": async (input) => await resolvedDevice(input.device),
@@ -540,7 +523,7 @@ export function threadsNamespace(options: {
       answered(
         await use(async (core) => {
           const located = await core.locate(input)
-          if (located.kind === "error") return threadFailure(located.error)
+          if (located.kind === "error") return failureOf(located.error)
           return {
             kind: "ok" as const,
             thread: located.thread.address ?? located.thread.thread_id,
@@ -552,14 +535,14 @@ export function threadsNamespace(options: {
     // connection held, so it answers fixed text (ruling B8).
     "threads.harnesses": answeredInTime(async () => {
       try {
-        return answered(await use(async (core) => onRoot((await core.harnesses()) as result.ThreadHarnessesResult)))
+        return answered(await use(async (core) => toRoot((await core.harnesses()) as result.ThreadHarnessesResult)))
       } catch {
         return UNEXPECTED
       }
     }),
     "threads.devices": answeredInTime(async () => {
       try {
-        return answered(await use(async (core) => onRoot((await core.devices()) as result.ThreadDevicesResult)))
+        return answered(await use(async (core) => toRoot((await core.devices()) as result.ThreadDevicesResult)))
       } catch {
         return UNEXPECTED
       }
@@ -572,7 +555,7 @@ export function threadsNamespace(options: {
         (await unbuilt("threads.create", input, runtime.createFields)) ??
         answered(
           await use(async (core) =>
-            onRoot((await core.create(input as Parameters<ThreadCore["create"]>[0])) as result.ThreadCreateResult),
+            toRoot((await core.create(input as Parameters<ThreadCore["create"]>[0])) as result.ThreadCreateResult),
           ),
         )
       )
@@ -652,7 +635,7 @@ export function threadsNamespace(options: {
       if (stop?.aborted) return stoppedBy(stop)
       const outcome = await use(async (core) => {
         const answer = await core.release(input, stop)
-        return answer.kind === "stopped" ? stoppedBy(stop as AbortSignal) : onRoot(answer)
+        return answer.kind === "stopped" ? stoppedBy(stop as AbortSignal) : toRoot(answer)
       })
       if (!outcome.ran) return outcome.refusal
       const released = outcome.value
@@ -690,7 +673,7 @@ export function threadsNamespace(options: {
             stop,
           )
           if (renamed.kind === "stopped") return stoppedBy(stop as AbortSignal)
-          if (renamed.kind !== "ok") return onRoot(renamed) as OmoFailure
+          if (renamed.kind !== "ok") return toRoot(renamed) as OmoFailure
           const { thread, alias_scope, alias_unavailable } = renamed as Extract<
             result.ThreadRenameResult,
             { readonly kind: "ok" }
@@ -711,7 +694,7 @@ export function threadsNamespace(options: {
         await use(async (core) => {
           const cleared = await core.aliases.clear(input, stop)
           if (cleared.kind === "stopped") return stoppedBy(stop as AbortSignal)
-          if (cleared.kind === "error") return threadFailure(cleared.error)
+          if (cleared.kind === "error") return failureOf(cleared.error)
           return { kind: "ok" as const, thread: cleared.thread, alias: cleared.alias }
         }),
       )
@@ -774,6 +757,41 @@ export function threadsNamespace(options: {
         }),
       )
     },
+  }
+  // A session root serves its allowed cells over these same members, acting as itself (the core is built for it); its
+  // resolution calls answer the projections the owner decided (security design 4.6, revision 22; ruling B on T1a review
+  // LOW 1), which run in the thread core (sdk-core/resolution.ts) with the session's matrix answer for a preview.
+  if (options.principal.kind === "session") {
+    const session: SessionResolution = {
+      caller: { kind: "session", id: options.principal.session_id },
+      reads: mayReadThreads(options.principal.kind),
+    }
+    const served: Members = {
+      ...Object.fromEntries(SESSION_CALLS.map((key) => [key, members[key]])),
+      "threads.resolve": async (input) => {
+        const decided = await use(async (core) => core.resolveForSession(input, session))
+        if (!decided.ran) return decided.refusal
+        return decided.value.kind === "error" ? sessionFailure(decided.value.error) : decided.value
+      },
+      "threads.locate": async (input) => {
+        const located = await use(async (core) => core.locateForSession(input, session))
+        if (!located.ran) return located.refusal
+        return located.value.kind === "error" ? sessionFailure(located.value.error) : located.value
+      },
+      "devices.resolve": async (input) => {
+        const resolved = await resolvedDevice(input.device, session)
+        return resolved.kind === "error" ? resolved : { kind: "ok", value: { id: resolved.value.id } }
+      },
+    }
+    return {
+      members: served,
+      releaseLocated: async () => ({ success: false, error: "sender_not_allowed" }),
+      handOver: async () => NO_SESSION_CONTROL,
+      setMetadata: async () => NO_SESSION_CONTROL,
+      backlog: async () => NO_SESSION_CONTROL,
+      disposing,
+      dispose,
+    }
   }
   return {
     members,

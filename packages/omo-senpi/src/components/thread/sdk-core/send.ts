@@ -71,7 +71,7 @@ export function createHandoff(context: ThreadCoreContext) {
           current,
           value,
           value.idempotency_key?.trim() || `auto:${randomUUID()}`,
-          { kind: "operator", uid: options.uid, user: options.user },
+          context.sender,
           value,
           "exact",
         )
@@ -109,7 +109,7 @@ export function createSend(context: ThreadCoreContext) {
           idempotency_key: request.idempotency_key,
         },
         request.idempotency_key ?? `auto:${randomUUID()}`,
-        { kind: "operator", uid: options.uid, user: options.user },
+        context.sender,
         { ...rest, text: message, ...(delivery === undefined ? {} : { mode: delivery }) },
       )
       // The resolver's refusal is mapped to the core's failure (code, message, next_action, details), as the SDK answered it

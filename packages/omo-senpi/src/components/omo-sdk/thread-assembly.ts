@@ -44,6 +44,7 @@ export function threadsServing(
       ...(ports.now === undefined ? {} : { now: ports.now }),
       ...(ports.remoteTimers === undefined ? {} : { remoteTimers: ports.remoteTimers }),
       ...(ports.onUnexpected === undefined ? {} : { onUnexpected: ports.onUnexpected }),
+      ...(ports.caller === undefined ? {} : { caller: ports.caller }),
     },
   })
 }

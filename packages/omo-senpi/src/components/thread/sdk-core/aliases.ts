@@ -1,7 +1,6 @@
 import { locateControl } from "../control/locate"
 import type { Failed } from "../errors"
 import { clearAlias, resolveAlias } from "../remote/lazy-ops"
-import { UNKNOWN_CALLER } from "../tools/ports"
 import type { ThreadCoreContext } from "./context"
 
 /**
@@ -18,7 +17,7 @@ export function createAliases(context: ThreadCoreContext) {
       clear: (request: { readonly thread: string }, stop?: AbortSignal) =>
         context.guard(() =>
           context.keyed.stoppable(stop, async () => {
-            const located = await locateControl(controls, await view(), request.thread, undefined, UNKNOWN_CALLER)
+            const located = await locateControl(controls, await view(), request.thread, undefined, context.callerId)
             if (located.kind === "error") return located.result as Failed
             return clearAlias(
               options.remote,

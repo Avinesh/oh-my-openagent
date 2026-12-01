@@ -39,7 +39,6 @@ import { threadToolFailure } from "../errors"
 import { locate, sendToTarget } from "../sdk-send"
 import { BACKLOG_KEYS, transferBacklog, type BacklogRequest } from "../tools/backlog-ops"
 import { hostView } from "../tools/internals"
-import { UNKNOWN_CALLER } from "../tools/ports"
 import { waitWithinCallBudget } from "../../call-budget/call-deadline"
 import type { ThreadCoreContext } from "./context"
 import { type Failure, fail } from "./failures"
@@ -114,7 +113,7 @@ export function createControls(context: ThreadCoreContext) {
     })
   }
   async function located(address: string, allScope: boolean | undefined) {
-    return await locateControl(controls, await view(), address, allScope, UNKNOWN_CALLER)
+    return await locateControl(controls, await view(), address, allScope, context.callerId)
   }
   // Contract row 30: the guarded resume of an interrupted run, addressed as a send is; a remote row is refused.
   async function resume(value: ThreadCreateInput, stop: AbortSignal | undefined): Promise<ThreadToolResult> {
@@ -131,7 +130,7 @@ export function createControls(context: ThreadCoreContext) {
           current,
           value.thread ?? "",
           value.all_scope,
-          { kind: "operator", uid: options.uid, user: options.user },
+          context.sender,
           "exact",
         ),
       stop,
@@ -167,7 +166,7 @@ export function createControls(context: ThreadCoreContext) {
           )
         return createThread(controls, await view(), value, {
           operationId: key,
-          callerId: UNKNOWN_CALLER,
+          callerId: context.callerId,
           retrying,
           view,
           deliverPrompt: async (current, target, send, key) => {
@@ -180,7 +179,7 @@ export function createControls(context: ThreadCoreContext) {
               target,
               send,
               key,
-              { kind: "operator", uid: options.uid, user: options.user },
+              context.sender,
               send,
               { authority: "creator" },
             )
@@ -210,7 +209,7 @@ export function createControls(context: ThreadCoreContext) {
     // `stop` is the omo SDK root's signal and deadline: one that fires before the refusal is written answers `stopped`.
     retract: (request: ThreadRetractInput, stop?: AbortSignal) =>
       control("thread_retract", request, stop, async (value) =>
-        retractThread(controls, await view(), value, UNKNOWN_CALLER, principal, stop),
+        retractThread(controls, await view(), value, context.callerId, principal, stop),
       ),
     close: (request: ThreadCloseInput, stop?: AbortSignal) =>
       control("thread_close", request, stop, async (value) => {
@@ -236,7 +235,7 @@ export function createControls(context: ThreadCoreContext) {
         async () =>
           unknownKeys(request, HAND_OVER_KEYS) ??
           missingText(request, ["thread", "to"]) ??
-          handOverThreadOp(controls, await view(), request, UNKNOWN_CALLER),
+          handOverThreadOp(controls, await view(), request, context.callerId),
       ),
     // omo#15187: cancels or moves an unloaded session's pending deliveries in the gateway store, never loading it.
     backlog: (request: BacklogRequest) =>
@@ -249,12 +248,12 @@ export function createControls(context: ThreadCoreContext) {
           unknownKeys(request, METADATA_KEYS) ??
           missingText(request, ["thread"]) ??
           ("value" in request
-            ? setThreadMetadataOp(controls, await view(), request, UNKNOWN_CALLER)
+            ? setThreadMetadataOp(controls, await view(), request, context.callerId)
             : fail("invalid_arguments", "value is required.", "Pass value (any JSON value).", { field: "value" })),
       ),
     rename: (request: ThreadRenameInput, stop?: AbortSignal) =>
       control("thread_rename", request, stop, async (value, key) =>
-        renameThread(controls, await view(), value, key, UNKNOWN_CALLER),
+        renameThread(controls, await view(), value, key, context.callerId),
       ),
     setModel: (request: ThreadSetModelInput, stop?: AbortSignal) =>
       control("thread_set_model", request, stop, async (value) => {
@@ -272,15 +271,15 @@ export function createControls(context: ThreadCoreContext) {
     // The thread tools' own bodies (omo#14943 D2): thread_set_reasoning's and thread_archive's, and the SDK's unload.
     setReasoning: (request: ThreadSetReasoningInput, stop?: AbortSignal) =>
       control("thread_set_reasoning", request, stop, async (value) =>
-        setThreadReasoning(controls, await view(), value, UNKNOWN_CALLER),
+        setThreadReasoning(controls, await view(), value, context.callerId),
       ),
     archive: (request: ThreadArchiveInput, stop?: AbortSignal) =>
       control("thread_archive", request, stop, async (value) =>
-        archiveThread(controls, await view(), value, UNKNOWN_CALLER),
+        archiveThread(controls, await view(), value, context.callerId),
       ),
     unload: (request: ThreadUnloadInput, stop?: AbortSignal) =>
       control("thread_unload", request, stop, async (value) =>
-        unloadThread(controls, await view(), value, UNKNOWN_CALLER),
+        unloadThread(controls, await view(), value, context.callerId),
       ),
   }
 }

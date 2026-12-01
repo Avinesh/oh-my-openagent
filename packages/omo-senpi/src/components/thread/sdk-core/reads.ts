@@ -14,7 +14,6 @@ import { takeWithinBudget } from "../read-budget"
 import { listAcross } from "../remote/cross-device"
 import { readReceipt } from "../remote/lazy-ops"
 import { addressBook } from "../tools/internals"
-import { UNKNOWN_CALLER } from "../tools/ports"
 import { withParentage, withReadParentage } from "../tools/parentage"
 import { withStructuredTurn } from "../tools/structured-turn"
 import { listThreads, readThread, withBacklog } from "../tools/read-ops"
@@ -178,7 +177,7 @@ export function createReads(context: ThreadCoreContext) {
             all_scope: request.all_scope,
             ...(request.wait_ms === undefined ? {} : { wait_ms: request.wait_ms }),
           },
-          UNKNOWN_CALLER,
+          context.callerId,
         ),
         request.cursor,
       ),
@@ -242,7 +241,7 @@ export function createReads(context: ThreadCoreContext) {
         )
       const clamped = asked !== undefined && asked > THREAD_READ_MAX_BYTES
       const maxBytes = clamped ? THREAD_READ_MAX_BYTES : (asked ?? THREAD_READ_DEFAULT_BYTES)
-      const located = await locateControl(controls, await view(), request.thread, undefined, UNKNOWN_CALLER)
+      const located = await locateControl(controls, await view(), request.thread, undefined, context.callerId)
       if (located.kind === "error") return located.result as Failure
       if (located.kind === "not_live") return NOT_LIVE as Failure
       const all = await located.control.getMessages()

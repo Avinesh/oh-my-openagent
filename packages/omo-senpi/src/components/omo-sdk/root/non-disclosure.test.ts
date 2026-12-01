@@ -211,6 +211,7 @@ const PORT_NAMES = {
   accountStore: true,
   custody: true,
   engine: true,
+  caller: true,
 } as const satisfies Record<keyof OmoSdkPorts, true>
 
 function notFake(ports: OmoSdkPorts): string[] {
@@ -461,6 +462,11 @@ function canaryPorts(fault: boolean, home: string): OmoSdkPorts {
         : async () => ({ kind: "minted", invite: ENROLL_INVITE, issuer: "https://api.example.test/v1" }),
       grantNamePrefix: fault ? failing(CANARIES.providerKey) : async () => "agent-",
       clock: { now: () => 1_764_000_000_000, sleep: async () => undefined },
+    },
+    // A session root's run context: faulting, each read throws a canary; healthy, the run consumed no delivery.
+    caller: {
+      callerTurnId: fault ? failingSync(CANARIES.providerKey) : () => undefined,
+      callerReplySenders: fault ? failingSync(CANARIES.providerKey) : () => [],
     },
     // threads.models's engine: faulting, the listing throws a canary; healthy, it lists one model.
     engine: {
