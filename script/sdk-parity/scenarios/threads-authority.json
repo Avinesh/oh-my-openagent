@@ -2928,6 +2928,167 @@
           "count": 0
         }
       ]
+    },
+    {
+      "id": "threads.send/session-this-device",
+      "row": "threads.send",
+      "kind": "effect",
+      "input": {
+        "thread": "t-3",
+        "message": "hi",
+        "all_scope": true
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "store",
+          "op": "insert_delivery",
+          "args": {
+            "thread": "t-3"
+          }
+        }
+      ]
+    },
+    {
+      "id": "threads.send/session-other-device",
+      "row": "threads.send",
+      "kind": "effect",
+      "input": {
+        "thread": "studio/t-2",
+        "message": "hi"
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "other_device",
+      "expect": [
+        {
+          "port": "remote",
+          "op": "sessions.send",
+          "args": {
+            "thread": "studio/t-2"
+          }
+        },
+        {
+          "port": "store",
+          "op": "insert_delivery",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "id": "threads.send/session-outside-workspace",
+      "row": "threads.send",
+      "kind": "refusal",
+      "refusal": "scope_denied",
+      "input": {
+        "thread": "t-3",
+        "message": "hi"
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "store",
+          "op": "insert_delivery",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "id": "threads.send/session-reply",
+      "row": "threads.send",
+      "kind": "effect",
+      "input": {
+        "thread": "t-3",
+        "message": "hi"
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "store",
+          "op": "insert_delivery",
+          "args": {
+            "thread": "t-3"
+          }
+        }
+      ],
+      "given": [
+        {
+          "port": "session",
+          "state": {
+            "reply_to": {
+              "session_id": "t-3"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "threads.send/session-steer-without-turn",
+      "row": "threads.send",
+      "kind": "refusal",
+      "refusal": "invalid_arguments",
+      "input": {
+        "thread": "t-3",
+        "message": "hi",
+        "delivery": "steer",
+        "all_scope": true
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "store",
+          "op": "insert_delivery",
+          "count": 0
+        }
+      ]
+    },
+    {
+      "id": "threads.sendAndFollow/session-this-device",
+      "row": "threads.sendAndFollow",
+      "kind": "effect",
+      "input": {
+        "thread": "t-1",
+        "message": "hi"
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "store",
+          "op": "insert_delivery",
+          "args": {
+            "thread": "t-1"
+          }
+        },
+        {
+          "port": "host",
+          "op": "subscribe",
+          "args": {
+            "thread": "t-1"
+          }
+        }
+      ]
     }
   ]
 }
