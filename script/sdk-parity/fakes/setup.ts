@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { assembleOmoSdk } from "../../../packages/omo-senpi/src/components/omo-sdk/assembly"
 import type { OmoSdkOptions } from "../../../packages/omo-senpi/src/components/omo-sdk/options"
 import type { CoreLoaders } from "../../../packages/omo-senpi/src/components/omo-sdk/root/members"
+import type { GatewayStore } from "../../../packages/omo-senpi/src/components/thread/gateway/store"
 import type { ThreadHost } from "../../../packages/omo-senpi/src/components/thread/tools/ports"
 import type { ScenarioRun, ScenarioSetup } from "../conformance-run"
 import type { TableScenario } from "../expectation"
@@ -43,6 +44,8 @@ export type SetupOptions = {
   readonly cores?: (fakes: ScenarioFakes) => CoreLoaders
   /** A control's change to what reaches the host fake (#14939: an adapter that drops the effect id). */
   readonly wrapHost?: (host: ThreadHost) => ThreadHost
+  /** What the store fake answers a test that reads what the core asked it (#14954: whose receipt a read is keyed by). */
+  readonly wrapStore?: (store: GatewayStore) => GatewayStore
 }
 
 const FIXED_NOW = 1_764_000_000_000
@@ -117,7 +120,7 @@ export function scenarioSetup(scenario: TableScenario, options: SetupOptions = {
       host: (options.wrapHost ?? ((host: ThreadHost) => host))(
         hostPort(recorder, { agentDir, cwd: home, elsewhere }, deviceService.clock),
       ),
-      store: storePort(recorder, () => FIXED_NOW),
+      store: (options.wrapStore ?? ((store: GatewayStore) => store))(storePort(recorder, () => FIXED_NOW)),
       remote: remote.remote,
       engine: enginePort(recorder),
       now: () => FIXED_NOW,

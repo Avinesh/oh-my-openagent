@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
 import type { ObservedCall, TableScenario } from "../../../../../../script/sdk-parity/expectation"
-import { scenarioSetup } from "../../../../../../script/sdk-parity/fakes/setup"
+import { scenarioSetup, type SetupOptions } from "../../../../../../script/sdk-parity/fakes/setup"
+import type { GatewayStore } from "../../thread/gateway/store"
 
 // Security design 4.1, the session column (#14954, slice T2): a root built for a session serves the thread cells the
 // design allows a session, through the members a script's root uses, acting as that session. The session is t-1, a
@@ -11,7 +12,13 @@ const SCRIPT = { kind: "script", uid: 501 } as const
 
 type Answered = { readonly answer: unknown; readonly calls: readonly ObservedCall[] }
 
-async function call(row: string, input: object, principal: object = SESSION, given: object[] = []): Promise<Answered> {
+async function call(
+  row: string,
+  input: object,
+  principal: object = SESSION,
+  given: object[] = [],
+  options: SetupOptions = {},
+): Promise<Answered> {
   const scenario = {
     id: `session/${row}`,
     row,
@@ -22,7 +29,7 @@ async function call(row: string, input: object, principal: object = SESSION, giv
     given,
     principal,
   } as unknown as TableScenario
-  const { root, calls } = scenarioSetup(scenario)
+  const { root, calls } = scenarioSetup(scenario, options)
   const path = row.split(".")
   const member = path.pop() as string
   const owner = path.reduce((node: unknown, key) => Reflect.get(Object(node), key), root)
@@ -68,5 +75,45 @@ describe("a session root reads threads (security design 4.1: list, read, entries
     const { answer, calls } = await firstEvent("threads.follow", { thread: "t-1" })
     expect(Reflect.get(Object(answer), "kind")).not.toBe("end")
     expect(ran(calls, "host", "subscribe")).toEqual([expect.objectContaining({ args: { thread: "t-1" } })])
+  })
+
+  test("#given a session principal #when threads.readAfterWait names a thread #then it waits for the turn and reads it", async () => {
+    const { answer, calls } = await call("threads.readAfterWait", { thread: "t-1", wait_ms: 5000 })
+    expect(answer).toMatchObject({ kind: "ok", thread: "t-1" })
+    expect(ran(calls, "host", "wait_idle")).toEqual([expect.objectContaining({ args: { thread: "t-1", wait_ms: 5000 } })])
+  })
+})
+
+// Security design 4.1, "Read a delivery receipt": own deliveries only. The store keys a delivery by its sender
+// principal, so the principal a receipt read asks under decides whose deliveries it can see.
+describe("a session root reads its own delivery receipts only (security design 4.1)", () => {
+  const asked = (principals: string[]): SetupOptions => ({
+    wrapStore: (store) =>
+      new Proxy(store, {
+        get: (target, key, receiver) => {
+          if (key === "remoteReceipt")
+            return async (request: { readonly principal: string }) => {
+              principals.push(request.principal)
+              return null
+            }
+          if (key === "receiptOutcome")
+            return async (request: { readonly principal: string }) => {
+              principals.push(request.principal)
+              return { kind: "pending" }
+            }
+          return Reflect.get(target, key, receiver) as GatewayStore[keyof GatewayStore]
+        },
+      }),
+  })
+
+  test("#given a session principal #when threads.receipt reads a delivery #then the store is asked under the session's own principal, never the script's", async () => {
+    const principals: string[] = []
+    const input = { thread: "t-1", delivery_id: "d1" }
+    const { answer } = await call("threads.receipt", input, SESSION, [], asked(principals))
+    expect(answer).toMatchObject({ kind: "ok", thread: "t-1", delivery_id: "d1" })
+    expect(principals).toEqual(["session:t-1", "session:t-1"])
+    const scripted: string[] = []
+    await call("threads.receipt", input, SCRIPT, [], asked(scripted))
+    expect(scripted).toEqual(["session:person:501", "cli:501"])
   })
 })
