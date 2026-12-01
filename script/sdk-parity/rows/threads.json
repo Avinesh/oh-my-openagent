@@ -222,7 +222,8 @@
       "scenarios": {
         "effect": [
           "threads.aliases.set/named",
-          "threads.aliases.set/on-other-device"
+          "threads.aliases.set/on-other-device",
+          "threads.aliases.set/session-self"
         ],
         "refusal": [
           "threads.aliases.set/self-from-script",
@@ -976,14 +977,16 @@
       "scenarios": {
         "effect": [
           "threads.resume/interrupted-run",
-          "threads.resume/all-scope"
+          "threads.resume/all-scope",
+          "threads.resume/session-thread"
         ],
         "refusal": [
           "threads.resume/out-of-workspace",
           "threads.resume/missing",
           "threads.resume/on-other-device",
           "threads.resume/control-refuses-connector",
-          "threads.resume/control-refuses-service"
+          "threads.resume/control-refuses-service",
+          "threads.resume/session-self"
         ]
       },
       "modules": [],
@@ -1378,7 +1381,8 @@
           "threads.follow/from-now",
           "threads.follow/anchored",
           "threads.follow/on-other-device",
-          "threads.follow/on-this-device"
+          "threads.follow/on-this-device",
+          "threads.follow/session-this-device"
         ],
         "refusal": [
           "threads.follow/read-refuses-connector",
@@ -1538,7 +1542,9 @@
           "threads.handoff/idempotent-repeat",
           "threads.handoff/session-ended",
           "threads.handoff/on-other-device",
-          "threads.handoff/session-live"
+          "threads.handoff/session-live",
+          "threads.handoff/session-match-fuzzy",
+          "threads.handoff/session-exact"
         ],
         "refusal": [
           "threads.handoff/steer-without-turn",
@@ -1553,7 +1559,8 @@
           "threads.handoff/fuzzy-target-refuses-script",
           "threads.handoff/fuzzy-target-refuses-connector",
           "threads.handoff/control-refuses-connector",
-          "threads.handoff/control-refuses-service"
+          "threads.handoff/control-refuses-service",
+          "threads.handoff/session-near-name-exact"
         ]
       },
       "modules": []
@@ -1644,7 +1651,8 @@
           "threads.interrupt/all-scope",
           "threads.interrupt/idempotent-repeat",
           "threads.interrupt/on-other-device",
-          "threads.interrupt/session-live"
+          "threads.interrupt/session-live",
+          "threads.interrupt/session-thread"
         ],
         "refusal": [
           "threads.interrupt/control-refuses-connector",
@@ -1714,7 +1722,8 @@
           "threads.retract/queued-follow-up",
           "threads.retract/idempotent-repeat",
           "threads.retract/started-turn",
-          "threads.retract/all-scope"
+          "threads.retract/all-scope",
+          "threads.retract/session-own-follow-up"
         ],
         "refusal": [
           "threads.retract/out-of-workspace",
@@ -1724,7 +1733,8 @@
           "threads.retract/control-refuses-connector",
           "threads.retract/control-refuses-service",
           "threads.retract/cancelled",
-          "threads.retract/other-sender"
+          "threads.retract/other-sender",
+          "threads.retract/session-other-sender"
         ]
       },
       "modules": [],
@@ -2130,7 +2140,9 @@
           "threads.read/other-workspace-all-scope",
           "threads.read/newest-paged",
           "threads.read/after",
-          "threads.read/on-other-device"
+          "threads.read/on-other-device",
+          "threads.read/session-thread",
+          "threads.read/session-self"
         ],
         "refusal": [
           "threads.read/missing",
@@ -3079,7 +3091,8 @@
           "threads.setModel/applied-other-device",
           "threads.setModel/after-compaction-other-device",
           "threads.setModel/applied-other-device-suffix",
-          "threads.setModel/after-compaction-other-device-suffix"
+          "threads.setModel/after-compaction-other-device-suffix",
+          "threads.setModel/session-exact"
         ],
         "refusal": [
           "threads.setModel/control-refuses-connector",

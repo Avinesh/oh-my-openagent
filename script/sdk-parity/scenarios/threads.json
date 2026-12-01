@@ -8,7 +8,6 @@
     "threads.close.mine": "it only refuses: with it a close goes ahead exactly as without it, or is refused not_creator (another session's thread) or caller_context_missing (a script) and nothing is closed; scenarios threads.close/mine-not-creator and threads.close/mine-from-script pin both",
     "threads.resume.resume": "the alias marker thread_create's resume branch passes: threads.resume({ thread }) and threads.resume({ thread, resume: true }) are one call, so no scenario can differ in it",
     "threads.harnesses.account": "the omo harness reads no sign-in state without a turn, so its row is the same with or without account",
-    "threads.handoff.match": "a script or a person matches its target exactly (security design 4.1, fuzzy target: a session's alone), so match: fuzzy resolves as exact on the root; scenario threads.handoff/fuzzy-target-refuses-script pins that a near name is not_found",
     "threads.handoff.summary": "accepted and not forwarded, as thread_handoff does today (design amendment 24): no leg carries a summary until slice T1s",
     "threads.models.refresh": "the engine's models.list builds its model runtime afresh from models.json and the credential store on every call, so there is no cache for refresh to pass; the port call is the same with or without it"
   },
