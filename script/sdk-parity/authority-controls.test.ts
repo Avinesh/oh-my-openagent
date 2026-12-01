@@ -138,6 +138,26 @@ describe("negative controls of the principal matrix (#14949)", () => {
     const effect = editScenario(refusal.scenario, (s) => ({ ...s, expect: s.expect.map((e) => ({ ...e, count: 1 })) }))
     expect(refusalScenarioProblems(REFUSALS, BEHAVIOUR_CHANGES, effect).join("\n")).toContain("before any side effect")
   })
+
+  // #14954: a root built for a principal the matrix ALLOWS on the row is that cell's evidence (the session column of 4.1);
+  // one built for a principal the matrix refuses there must stay a refusal scenario.
+  test("#given a principal scenario #then it passes where the matrix allows that principal on its row, and is named where it refuses it", () => {
+    const allowed: TableScenario = {
+      id: "threads.list/session-control",
+      row: "threads.list",
+      kind: "effect",
+      input: {},
+      principal: { kind: "session", session_id: "t-1" },
+      expect: [{ port: "host", op: "list_sessions" }],
+    }
+    const refused: TableScenario = { ...allowed, id: "threads.unload/session-control", row: "threads.unload" }
+    const withScenario = (scenario: TableScenario): ScenarioTableFile[] =>
+      files.map((file, index) => (index === 0 ? { ...file, scenarios: [...file.scenarios, scenario] } : file))
+    expect(refusalScenarioProblems(REFUSALS, BEHAVIOUR_CHANGES, withScenario(allowed), PRINCIPAL_MATRIX)).toEqual([])
+    expect(
+      refusalScenarioProblems(REFUSALS, BEHAVIOUR_CHANGES, withScenario(refused), PRINCIPAL_MATRIX).join("\n"),
+    ).toContain("threads.unload/session-control: builds its root for a principal")
+  })
 })
 
 describe("negative controls of the approved behaviour changes (#14949)", () => {
