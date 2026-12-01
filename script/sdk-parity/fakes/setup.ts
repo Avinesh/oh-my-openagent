@@ -46,6 +46,8 @@ export type SetupOptions = {
   readonly wrapHost?: (host: ThreadHost) => ThreadHost
   /** What the store fake answers a test that reads what the core asked it (#14954: whose receipt a read is keyed by). */
   readonly wrapStore?: (store: GatewayStore) => GatewayStore
+  /** A session root's run context (#14954: the deliveries its run consumed, which its reply may answer). */
+  readonly caller?: NonNullable<OmoSdkOptions["ports"]>["caller"]
 }
 
 const FIXED_NOW = 1_764_000_000_000
@@ -125,6 +127,7 @@ export function scenarioSetup(scenario: TableScenario, options: SetupOptions = {
       engine: enginePort(recorder),
       now: () => FIXED_NOW,
       remoteTimers: deviceService.clock,
+      ...(options.caller === undefined ? {} : { caller: options.caller }),
       fileSystem: configFilesPort(recorder, { home, agentDir }),
       // devices.enroll waits on the same virtual clock, so a scenario's abort fires during its waits.
       enroll: {

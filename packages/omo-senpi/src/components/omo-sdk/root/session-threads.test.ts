@@ -88,6 +88,67 @@ describe("a session root reads threads (security design 4.1: list, read, entries
   })
 })
 
+// Security design 4.1, the send lines of the session column: a session sends as itself, names the turn it steers, and
+// its reply to a delivery its run consumed resolves only to that sender, the grant widening only a scope refusal.
+describe("a session root sends as itself (security design 4.1)", () => {
+  const sentBy = (principals: string[]): SetupOptions["wrapStore"] => (store) =>
+    new Proxy(store, {
+      get: (target, key, receiver) =>
+        key === "enqueue"
+          ? async (request: Parameters<GatewayStore["enqueue"]>[0]) => {
+              principals.push(request.sender_principal)
+              return await target.enqueue(request)
+            }
+          : (Reflect.get(target, key, receiver) as GatewayStore[keyof GatewayStore]),
+    })
+  const replyingTo = (sender: { readonly session_id: string; readonly name?: string }): SetupOptions["caller"] => ({
+    callerReplyTargets: () => [sender.session_id],
+    callerReplySenders: () => [sender],
+  })
+
+  test("#given a session principal #when threads.send delivers #then the delivery's sender is the session, where a script's is cli", async () => {
+    const input = { thread: "t-3", message: "hi", all_scope: true }
+    const principals: string[] = []
+    const { answer } = await call("threads.send", input, SESSION, [], { wrapStore: sentBy(principals) })
+    expect(answer).toMatchObject({ kind: "ok", thread: "t-3" })
+    await call("threads.send", input, SCRIPT, [], { wrapStore: sentBy(principals) })
+    expect(principals).toEqual(["session:t-1", "cli:501"])
+  })
+
+  test("#given a thread outside the session's workspace #when it is not a reply #then the send is refused for scope, and as a reply to that sender it is delivered", async () => {
+    const input = { thread: "t-3", message: "hi" }
+    const plain = await call("threads.send", input)
+    expect(code(plain.answer)).toBe("scope_denied")
+    expect(ran(plain.calls, "store", "insert_delivery")).toEqual([])
+    const reply = await call("threads.send", input, SESSION, [], { caller: replyingTo({ session_id: "t-3" }) })
+    expect(reply.answer).toMatchObject({ kind: "ok", thread: "t-3" })
+  })
+
+  test("#given a reply approved by the sender's stated name #when it is sent #then it reaches that sender, and the name of another thread is not widened", async () => {
+    const caller = replyingTo({ session_id: "t-3", name: "lane t-3" })
+    const pinned = await call("threads.send", { thread: "lane t-3", message: "hi" }, SESSION, [], { caller })
+    expect(pinned.answer).toMatchObject({ kind: "ok", thread: "t-3" })
+    const other = await call("threads.send", { thread: "lane t-3", message: "hi" })
+    expect(code(other.answer)).toBe("scope_denied")
+  })
+
+  test("#given a session principal #when it steers without naming the turn #then the send is refused before any delivery", async () => {
+    const { answer, calls } = await call("threads.send", {
+      thread: "t-3",
+      message: "hi",
+      delivery: "steer",
+      all_scope: true,
+    })
+    expect(code(answer)).toBe("invalid_arguments")
+    expect(ran(calls, "store", "insert_delivery")).toEqual([])
+  })
+
+  test("#given a session principal #when threads.sendAndFollow sends #then its stream opens with the send's receipt", async () => {
+    const { answer } = await firstEvent("threads.sendAndFollow", { thread: "t-1", message: "hi" })
+    expect(answer).toMatchObject({ kind: "event", event: { kind: "receipt" } })
+  })
+})
+
 // Security design 4.1, "Read a delivery receipt": own deliveries only. The store keys a delivery by its sender
 // principal, so the principal a receipt read asks under decides whose deliveries it can see.
 describe("a session root reads its own delivery receipts only (security design 4.1)", () => {
