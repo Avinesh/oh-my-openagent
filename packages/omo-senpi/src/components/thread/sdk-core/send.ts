@@ -51,8 +51,8 @@ const SEND_KEYS = [
 ] as const
 
 /**
- * threads.handoff (#15974): thread_handoff's body (tools.ts `deliver` and `renderSend`) as the operator. A script or a
- * person matches its target exactly (security design 4.1, fuzzy target): `match: "fuzzy"` is a session's alone.
+ * threads.handoff (#15974): thread_handoff's body (tools.ts `deliver` and `renderSend`) as the core's caller. A script or
+ * a person matches its target exactly (security design 4.1, fuzzy target): `match: "fuzzy"` is a session's alone.
  * `stop` is the omo SDK root's signal and deadline.
  */
 export function createHandoff(context: ThreadCoreContext) {
@@ -63,6 +63,7 @@ export function createHandoff(context: ThreadCoreContext) {
         const parsed = parseThreadParams(threadToolParamSchemas.thread_handoff, request)
         if (parsed.kind === "error") return parsed as ThreadToolResult
         const value = parsed.value as ThreadHandoffInput
+        const match = options.session !== undefined && value.match === "fuzzy" ? "fuzzy" : "exact"
         const current = await viewForSend(controls, value.thread, () => hostView(surface, { offline: true }))
         const routed = await sendThread(
           controls,
@@ -73,10 +74,10 @@ export function createHandoff(context: ThreadCoreContext) {
           value.idempotency_key?.trim() || `auto:${randomUUID()}`,
           context.sender,
           value,
-          "exact",
+          match,
         )
         if (routed.kind === "error") return routed
-        return renderSend(controls, current, routed.target, routed.sent, "exact_name")
+        return renderSend(controls, current, routed.target, routed.sent, match === "fuzzy" ? "fuzzy" : "exact_name")
       }),
     )
 }

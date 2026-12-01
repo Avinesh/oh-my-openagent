@@ -163,6 +163,16 @@ const SESSION_CALLS = [
   "threads.send",
   "threads.sendAndFollow",
   "threads.create",
+  "threads.resume",
+  "threads.interrupt",
+  "threads.retract",
+  "threads.close",
+  "threads.setModel",
+  "threads.setReasoning",
+  "threads.rename",
+  "threads.archive",
+  "threads.handoff",
+  "threads.aliases.set",
 ] as const
 
 const LIST = [

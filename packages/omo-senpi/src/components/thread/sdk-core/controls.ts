@@ -38,7 +38,9 @@ import { resumeAddress, ResumeStopped } from "../control/resume"
 import { threadToolFailure } from "../errors"
 import { locate, sendToTarget } from "../sdk-send"
 import { BACKLOG_KEYS, transferBacklog, type BacklogRequest } from "../tools/backlog-ops"
+import { resolveCallerDurableId } from "../tools/extension-tools"
 import { hostView } from "../tools/internals"
+import type { ThreadHostView } from "../tools/ports"
 import { waitWithinCallBudget } from "../../call-budget/call-deadline"
 import type { ThreadCoreContext } from "./context"
 import { type Failure, fail } from "./failures"
@@ -112,27 +114,31 @@ export function createControls(context: ThreadCoreContext) {
       )
     })
   }
+  /** `thread_close` with `mine` (#15221 row 25): a thread the calling session did not open is refused, and nothing closes. */
+  async function notOpenedBy(current: ThreadHostView, thread: string): Promise<ThreadToolResult | undefined> {
+    const caller = resolveCallerDurableId(controls, current, context.callerId)
+    const opener = await store.threadOpener(thread)
+    if (caller !== undefined && opener?.creator_durable_id === caller) return undefined
+    return fail(
+      "not_creator",
+      `This session did not open thread ${thread}, so a close limited to its own threads leaves it open.`,
+      "Close it without mine, or ask the session that opened it (its created_by in tool.thread_list() in an eval cell).",
+      { thread, ...(opener === undefined ? {} : { opened_by: opener.creator_durable_id }) },
+    )
+  }
   async function located(address: string, allScope: boolean | undefined) {
     return await locateControl(controls, await view(), address, allScope, context.callerId)
   }
   // Contract row 30: the guarded resume of an interrupted run, addressed as a send is; a remote row is refused.
   async function resume(value: ThreadCreateInput, stop: AbortSignal | undefined): Promise<ThreadToolResult> {
     const current = await hostView(surface, { offline: true })
+    // The resume's caller: a session's own id, as its tool passes it; a script's principal, which names no session.
     return resumeAddress(
       controls,
       current,
       value,
-      principal,
-      () =>
-        locate(
-          controls,
-          resolve,
-          current,
-          value.thread ?? "",
-          value.all_scope,
-          context.sender,
-          "exact",
-        ),
+      options.session === undefined ? principal : context.callerId,
+      () => locate(controls, resolve, current, value.thread ?? "", value.all_scope, context.sender, "exact"),
       stop,
     )
   }
@@ -172,17 +178,9 @@ export function createControls(context: ThreadCoreContext) {
           deliverPrompt: async (current, target, send, key) => {
             // The script created the thread, so its first prompt carries the creator's authority (#14045), as the tool's does,
             // and goes the way every send of this SDK goes: on another device as the person's own prompt (#15006).
-            const sent = await sendToTarget(
-              controls,
-              pipeline,
-              current,
-              target,
-              send,
-              key,
-              context.sender,
-              send,
-              { authority: "creator" },
-            )
+            const sent = await sendToTarget(controls, pipeline, current, target, send, key, context.sender, send, {
+              authority: "creator",
+            })
             if (sent.kind === "error") return { kind: "error", error: sent.error }
             const { thread_id, ...facts } = sent
             return { ...facts, thread: thread_id } as ThreadToolResult
@@ -214,9 +212,16 @@ export function createControls(context: ThreadCoreContext) {
     close: (request: ThreadCloseInput, stop?: AbortSignal) =>
       control("thread_close", request, stop, async (value) => {
         // mine limits a close to the caller's own threads; a script acts as itself, opened none, and has no such set.
-        if (value.mine === true) return MINE_WITHOUT_SESSION
+        if (value.mine === true && options.session === undefined) return MINE_WITHOUT_SESSION
         const found = await located(value.thread ?? "self", value.all_scope)
         if (found.kind === "error") return found.result
+        if (value.mine === true) {
+          const refused = await notOpenedBy(
+            await view(),
+            found.kind === "control" ? found.control.thread_id : found.thread_id,
+          )
+          if (refused !== undefined) return refused
+        }
         const remote = options.remote
         return await closeLocated(
           found,
