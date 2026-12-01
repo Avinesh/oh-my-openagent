@@ -3089,6 +3089,113 @@
           }
         }
       ]
+    },
+    {
+      "id": "threads.create/session-own-preset",
+      "row": "threads.create",
+      "kind": "effect",
+      "input": {
+        "name": "x",
+        "permission_preset": "workspace"
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "host",
+          "op": "open_session",
+          "args": {
+            "permission_preset": "workspace"
+          }
+        }
+      ],
+      "given": [
+        {
+          "port": "session",
+          "state": {
+            "mode": "workspace"
+          }
+        }
+      ]
+    },
+    {
+      "id": "threads.create/session-narrower-preset",
+      "row": "threads.create",
+      "kind": "effect",
+      "input": {
+        "name": "x",
+        "permission_preset": "read-only"
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "host",
+          "op": "open_session",
+          "args": {
+            "permission_preset": "read-only"
+          }
+        }
+      ],
+      "given": [
+        {
+          "port": "session",
+          "state": {
+            "mode": "workspace"
+          }
+        }
+      ]
+    },
+    {
+      "id": "threads.create/session-unknown-mode-ask",
+      "row": "threads.create",
+      "kind": "effect",
+      "input": {
+        "name": "x",
+        "permission_preset": "ask"
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "host",
+          "op": "open_session",
+          "args": {
+            "permission_preset": "ask"
+          }
+        }
+      ]
+    },
+    {
+      "id": "threads.create/session-unknown-mode-narrower",
+      "row": "threads.create",
+      "kind": "refusal",
+      "refusal": "scope_denied",
+      "input": {
+        "name": "x",
+        "permission_preset": "read-only"
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "host",
+          "op": "open_session",
+          "count": 0
+        }
+      ]
     }
   ]
 }
