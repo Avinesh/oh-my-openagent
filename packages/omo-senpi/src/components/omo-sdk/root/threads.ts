@@ -160,6 +160,8 @@ const SESSION_CALLS = [
   "threads.follow",
   "threads.readAfterWait",
   "threads.receipt",
+  "threads.send",
+  "threads.sendAndFollow",
 ] as const
 
 const LIST = [
