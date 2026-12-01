@@ -767,19 +767,27 @@ const HEALTHY: Readonly<Record<string, HealthyRow>> = {
     reason: "the scan's fake account lists no device the sample reference names, so nothing is revoked",
   },
   "threads.archive": {
-    kinds: { script: ["not_found"], person: ["not_found"] },
+    kinds: { script: ["not_found"], person: ["not_found"], session: ["not_found"] },
     scanned: false,
     owner: "T1b",
     reason: NO_THREAD,
   },
   "threads.close": {
-    kinds: { script: ["caller_context_missing", "not_found"], person: ["caller_context_missing", "not_found"] },
+    kinds: {
+      script: ["caller_context_missing", "not_found"],
+      person: ["caller_context_missing", "not_found"],
+      session: ["caller_context_missing", "not_found"],
+    },
     scanned: false,
     owner: "T1a",
     reason: NO_THREAD,
   },
   "threads.create": {
-    kinds: { script: ["invalid_arguments", "not_implemented"], person: ["invalid_arguments", "not_implemented"] },
+    kinds: {
+      script: ["invalid_arguments", "not_implemented"],
+      person: ["invalid_arguments", "not_implemented"],
+      session: ["invalid_arguments", "not_implemented"],
+    },
     scanned: false,
     owner: "T1b",
     reason: NO_THREAD,
@@ -797,18 +805,18 @@ const HEALTHY: Readonly<Record<string, HealthyRow>> = {
     reason: NO_THREAD,
   },
   "threads.interrupt": {
-    kinds: { script: ["not_found"], person: ["not_found"] },
+    kinds: { script: ["not_found"], person: ["not_found"], session: ["not_found"] },
     scanned: false,
     owner: "T1a",
     reason: NO_THREAD,
   },
   "threads.retract": {
-    kinds: { script: ["not_found"], person: ["not_found"] },
+    kinds: { script: ["not_found"], person: ["not_found"], session: ["not_found"] },
     scanned: false,
     owner: "T1a",
     reason: NO_THREAD,
   },
-  "threads.list": { kinds: { script: ["ok"], person: ["ok"] }, scanned: true },
+  "threads.list": { kinds: { script: ["ok"], person: ["ok"], session: ["ok"] }, scanned: true },
   "threads.harnesses": { kinds: { script: ["ok"], person: ["ok"] }, scanned: true },
   "threads.devices": { kinds: { script: ["ok"], person: ["ok"] }, scanned: true },
   "threads.locate": {
@@ -825,19 +833,27 @@ const HEALTHY: Readonly<Record<string, HealthyRow>> = {
   },
   "threads.read": {
     // Every optional field holds a canary, `after` and `cursor` together: refused invalid_arguments (#14951).
-    kinds: { script: ["invalid_arguments", "not_found"], person: ["invalid_arguments", "not_found"] },
+    kinds: {
+      script: ["invalid_arguments", "not_found"],
+      person: ["invalid_arguments", "not_found"],
+      session: ["invalid_arguments", "not_found"],
+    },
     scanned: false,
     owner: "T1a",
     reason: NO_THREAD,
   },
   "threads.readAfterWait": {
-    kinds: { script: ["cursor_invalid", "not_found"], person: ["cursor_invalid", "not_found"] },
+    kinds: {
+      script: ["cursor_invalid", "not_found"],
+      person: ["cursor_invalid", "not_found"],
+      session: ["cursor_invalid", "not_found"],
+    },
     scanned: false,
     owner: "T1b",
     reason: NO_THREAD,
   },
   // The receipt of a delivery the scan never made: outcome_unavailable, read from the store before any view.
-  "threads.receipt": { kinds: { script: ["ok"], person: ["ok"] }, scanned: true },
+  "threads.receipt": { kinds: { script: ["ok"], person: ["ok"], session: ["ok"] }, scanned: true },
   "threads.release": {
     kinds: { script: ["not_found"], person: ["not_found"] },
     scanned: false,
@@ -851,7 +867,11 @@ const HEALTHY: Readonly<Record<string, HealthyRow>> = {
     reason: NO_THREAD,
   },
   "threads.aliases.set": {
-    kinds: { script: ["caller_context_missing", "not_found"], person: ["caller_context_missing", "not_found"] },
+    kinds: {
+      script: ["caller_context_missing", "not_found"],
+      person: ["caller_context_missing", "not_found"],
+      session: ["caller_context_missing", "not_found"],
+    },
     scanned: false,
     owner: "T1c",
     reason: NO_THREAD,
@@ -863,13 +883,13 @@ const HEALTHY: Readonly<Record<string, HealthyRow>> = {
     reason: NO_THREAD,
   },
   "threads.follow": {
-    kinds: { script: ["not_found"], person: ["not_found"] },
+    kinds: { script: ["not_found"], person: ["not_found"], session: ["not_found"] },
     scanned: false,
     owner: "T1c",
     reason: NO_THREAD,
   },
   "threads.sendAndFollow": {
-    kinds: { script: ["not_found"], person: ["not_found"] },
+    kinds: { script: ["not_found"], person: ["not_found"], session: ["not_found"] },
     scanned: false,
     owner: "T1c",
     reason: NO_THREAD,
@@ -881,7 +901,7 @@ const HEALTHY: Readonly<Record<string, HealthyRow>> = {
     reason: NO_THREAD,
   },
   "threads.handoff": {
-    kinds: { script: ["not_found"], person: ["not_found"] },
+    kinds: { script: ["not_found"], person: ["not_found"], session: ["not_found"] },
     scanned: false,
     owner: "T1c",
     reason: NO_THREAD,
@@ -893,13 +913,17 @@ const HEALTHY: Readonly<Record<string, HealthyRow>> = {
     reason: NO_THREAD,
   },
   "threads.rename": {
-    kinds: { script: ["invalid_arguments", "not_found"], person: ["invalid_arguments", "not_found"] },
+    kinds: {
+      script: ["invalid_arguments", "not_found"],
+      person: ["invalid_arguments", "not_found"],
+      session: ["invalid_arguments", "not_found"],
+    },
     scanned: false,
     owner: "T1a",
     reason: NO_THREAD,
   },
   "threads.resume": {
-    kinds: { script: ["not_found"], person: ["not_found"] },
+    kinds: { script: ["not_found"], person: ["not_found"], session: ["not_found"] },
     scanned: false,
     owner: "T1a",
     reason: NO_THREAD,
@@ -911,19 +935,23 @@ const HEALTHY: Readonly<Record<string, HealthyRow>> = {
     reason: NO_THREAD,
   },
   "threads.send": {
-    kinds: { script: ["invalid_arguments", "not_found"], person: ["invalid_arguments", "not_found"] },
+    kinds: {
+      script: ["invalid_arguments", "not_found"],
+      person: ["invalid_arguments", "not_found"],
+      session: ["invalid_arguments", "not_found"],
+    },
     scanned: false,
     owner: "T1a",
     reason: NO_THREAD,
   },
   "threads.setModel": {
-    kinds: { script: ["not_found"], person: ["not_found"] },
+    kinds: { script: ["not_found"], person: ["not_found"], session: ["not_found"] },
     scanned: false,
     owner: "T1a",
     reason: NO_THREAD,
   },
   "threads.setReasoning": {
-    kinds: { script: ["not_found"], person: ["not_found"] },
+    kinds: { script: ["not_found"], person: ["not_found"], session: ["not_found"] },
     scanned: false,
     owner: "T1b",
     reason: NO_THREAD,
@@ -1002,7 +1030,29 @@ const EXPECTED_INPUT_ECHO: Readonly<Record<"ok" | "fault", Readonly<Record<strin
     // A session's resolution calls name the address or device the session itself sent in their refusal (security design 4.6).
     // The rename answers the device it renamed, whose id is the caller's own input; a revoke that names no device or
     // more than one answers the reference the caller typed (the resolver's details), likewise the caller's own input.
-    session: ["threads.resolve", "threads.locate", "devices.rename", "devices.resolve"],
+    // The thread cells it is served (4.1, #14954) answer the thread or text it sent, as a script's do.
+    session: [
+      "threads.resolve",
+      "threads.read",
+      "threads.readAfterWait",
+      "threads.receipt",
+      "threads.follow",
+      "threads.locate",
+      "threads.send",
+      "threads.sendAndFollow",
+      "threads.resume",
+      "threads.interrupt",
+      "threads.retract",
+      "threads.close",
+      "threads.setModel",
+      "threads.setReasoning",
+      "threads.rename",
+      "threads.aliases.set",
+      "threads.archive",
+      "threads.handoff",
+      "devices.rename",
+      "devices.resolve",
+    ],
   },
   fault: {},
 }

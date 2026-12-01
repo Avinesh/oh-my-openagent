@@ -23,14 +23,13 @@ describe("a root for a Windows account", () => {
   })
 })
 
-// Design lane ruling (P1b, point 4): a root built for a session or a connector serves no thread cell the matrix
-// allows it until the slice that moves that authority under the root (T2, X1b); those cells answer not_implemented,
-// before any thread core is built. A script's root serves them.
+// Design lane ruling (P1b, point 4): a root built for a connector serves no thread cell the matrix allows it until the
+// slice that moves that authority under the root (X1b); those cells answer not_implemented, before any thread core is
+// built. A script's root serves them, and a session's since T2 (#14954, session-threads.test.ts).
 const cells: readonly {
   readonly principal: OmoPrincipal
   readonly call: (root: ReturnType<typeof testOmoSdk>) => Promise<unknown>
 }[] = [
-  { principal: { kind: "session", session_id: "session-1" }, call: (root) => root.threads.read({ thread: "dur-1" }) },
   { principal: { kind: "connector", binding: "binding-1" }, call: (root) => root.threads.create({ name: "lane" }) },
 ]
 
