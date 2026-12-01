@@ -2755,6 +2755,119 @@
           "count": 0
         }
       ]
+    },
+    {
+      "id": "threads.list/session-this-workspace",
+      "row": "threads.list",
+      "kind": "effect",
+      "input": {},
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "host",
+          "op": "list_sessions",
+          "args": {
+            "scope": "workspace"
+          }
+        }
+      ]
+    },
+    {
+      "id": "threads.list/session-all-scope",
+      "row": "threads.list",
+      "kind": "effect",
+      "input": {
+        "all_scope": true
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "host",
+          "op": "list_sessions",
+          "args": {
+            "scope": "all"
+          }
+        }
+      ]
+    },
+    {
+      "id": "threads.read/session-thread",
+      "row": "threads.read",
+      "kind": "effect",
+      "input": {
+        "thread": "t-1"
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "host",
+          "op": "get_messages",
+          "args": {
+            "thread": "t-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "threads.read/session-self",
+      "row": "threads.read",
+      "kind": "effect",
+      "input": {
+        "thread": "self"
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "host",
+          "op": "get_messages",
+          "args": {
+            "thread": "t-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "threads.follow/session-this-device",
+      "row": "threads.follow",
+      "kind": "effect",
+      "input": {
+        "thread": "t-1"
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "host",
+          "op": "subscribe",
+          "args": {
+            "thread": "t-1"
+          }
+        },
+        {
+          "port": "remote",
+          "op": "sessions.follow",
+          "count": 0
+        }
+      ]
     }
   ]
 }
