@@ -150,7 +150,15 @@ const sessionFailure = (error: Parameters<typeof threadFailure>[0]): OmoFailure 
  * The calls a session root serves over the same members as a script (security design 4.1 and 4.6, the session column),
  * the resolution calls projected; the boundary refuses the session's refused cells before any member.
  */
-const SESSION_CALLS = ["threads.resolve", "threads.locate", "devices.resolve", "threads.aliases.resolve"] as const
+const SESSION_CALLS = [
+  "threads.resolve",
+  "threads.locate",
+  "devices.resolve",
+  "threads.aliases.resolve",
+  "threads.list",
+  "threads.read",
+  "threads.follow",
+] as const
 
 const LIST = [
   "all_scope",

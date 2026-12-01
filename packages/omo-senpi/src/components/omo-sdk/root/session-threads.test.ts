@@ -7,10 +7,11 @@ import { scenarioSetup } from "../../../../../../script/sdk-parity/fakes/setup"
 // design allows a session, through the members a script's root uses, acting as that session. The session is t-1, a
 // thread the fake host holds, so `self` names a thread this device holds.
 const SESSION = { kind: "session", session_id: "t-1" } as const
+const SCRIPT = { kind: "script", uid: 501 } as const
 
 type Answered = { readonly answer: unknown; readonly calls: readonly ObservedCall[] }
 
-async function call(row: string, input: object, principal: unknown = SESSION, given: object[] = []): Promise<Answered> {
+async function call(row: string, input: object, principal: object = SESSION, given: object[] = []): Promise<Answered> {
   const scenario = {
     id: `session/${row}`,
     row,
@@ -19,7 +20,7 @@ async function call(row: string, input: object, principal: unknown = SESSION, gi
     expect: [],
     target: "this_device",
     given,
-    ...(principal === undefined ? {} : { principal }),
+    principal,
   } as unknown as TableScenario
   const { root, calls } = scenarioSetup(scenario)
   const path = row.split(".")
@@ -30,7 +31,7 @@ async function call(row: string, input: object, principal: unknown = SESSION, gi
   return { answer, calls: calls() }
 }
 
-async function firstEvent(row: string, input: object, principal: unknown = SESSION): Promise<Answered> {
+async function firstEvent(row: string, input: object, principal: object = SESSION): Promise<Answered> {
   const { answer, calls } = await call(row, input, principal)
   const iterator = (answer as AsyncIterable<unknown>)[Symbol.asyncIterator]()
   const first = await iterator.next()
@@ -59,7 +60,7 @@ describe("a session root reads threads (security design 4.1: list, read, entries
   test("#given a session principal #when threads.read names self #then it reads the session's own thread, where a script is refused", async () => {
     const own = await call("threads.read", { thread: "self" })
     expect(own.answer).toMatchObject({ kind: "ok", thread: "t-1" })
-    const scripted = await call("threads.read", { thread: "self" }, undefined)
+    const scripted = await call("threads.read", { thread: "self" }, SCRIPT)
     expect(code(scripted.answer)).toBe("caller_context_missing")
   })
 
