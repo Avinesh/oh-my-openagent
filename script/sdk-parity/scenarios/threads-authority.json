@@ -2868,6 +2868,66 @@
           "count": 0
         }
       ]
+    },
+    {
+      "id": "threads.readAfterWait/session-settles",
+      "row": "threads.readAfterWait",
+      "kind": "effect",
+      "input": {
+        "thread": "t-1",
+        "wait_ms": 5000
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "host",
+          "op": "wait_idle",
+          "args": {
+            "thread": "t-1",
+            "wait_ms": 5000
+          }
+        },
+        {
+          "port": "host",
+          "op": "get_messages",
+          "args": {
+            "thread": "t-1"
+          }
+        }
+      ]
+    },
+    {
+      "id": "threads.receipt/session-own-delivery",
+      "row": "threads.receipt",
+      "kind": "effect",
+      "input": {
+        "thread": "t-1",
+        "delivery_id": "d1"
+      },
+      "principal": {
+        "kind": "session",
+        "session_id": "t-1"
+      },
+      "target": "this_device",
+      "expect": [
+        {
+          "port": "store",
+          "op": "read_receipt",
+          "args": {
+            "thread": "t-1",
+            "delivery_id": "d1"
+          }
+        },
+        {
+          "port": "host",
+          "op": "get_messages",
+          "count": 0
+        }
+      ]
     }
   ]
 }
