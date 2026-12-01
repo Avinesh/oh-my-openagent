@@ -155,12 +155,22 @@ describe("negative controls of the principal matrix (#14949)", () => {
       expect: [{ port: "host", op: "list_sessions" }],
     }
     const refused: TableScenario = { ...allowed, id: "threads.unload/session-control", row: "threads.unload" }
+    const refusedByInput: TableScenario = {
+      ...allowed,
+      id: "threads.read/script-self-control",
+      row: "threads.read",
+      input: { thread: "self" },
+      principal: { kind: "script", uid: 501 },
+    }
     const withScenario = (scenario: TableScenario): ScenarioTableFile[] =>
       files.map((file, index) => (index === 0 ? { ...file, scenarios: [...file.scenarios, scenario] } : file))
     expect(refusalScenarioProblems(REFUSALS, BEHAVIOUR_CHANGES, withScenario(allowed), PRINCIPAL_MATRIX)).toEqual([])
     expect(
       refusalScenarioProblems(REFUSALS, BEHAVIOUR_CHANGES, withScenario(refused), PRINCIPAL_MATRIX).join("\n"),
     ).toContain("threads.unload/session-control: builds its root for a principal")
+    expect(
+      refusalScenarioProblems(REFUSALS, BEHAVIOUR_CHANGES, withScenario(refusedByInput), PRINCIPAL_MATRIX).join("\n"),
+    ).toContain("threads.read/script-self-control: builds its root for a principal")
   })
 })
 

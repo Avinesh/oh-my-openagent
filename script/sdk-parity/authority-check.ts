@@ -327,18 +327,24 @@ export function refusalScenarioProblems(
     if (scenario.expect.length === 0 || scenario.expect.some((expectation) => expectation.count !== 0))
       problems.push(`${at}: a refusal is answered before any side effect; every expectation counts 0 calls`)
   }
-  // A root built for a principal is a refusal's evidence, or an allowed cell's (#14954): a line on the scenario's row, its
-  // input (if it names one) the scenario's own, allows that principal there.
-  const allows = (scenario: TableScenario): boolean =>
-    lines.some((line) => {
-      const kind = String(scenario.principal?.kind)
-      return (
-        (line.rows as readonly string[]).includes(scenario.row) &&
-        Object.hasOwn(line.cells, kind) &&
-        line.cells[kind as keyof MatrixLine["cells"]].outcome === "allow" &&
-        Object.entries(line.input ?? {}).every(([field, value]) => scenario.input[field] === value)
+  // A root built for a principal is a refusal's evidence, or an allowed cell's (#14954): a line on the scenario's row
+  // allows that principal, and no line whose input the scenario carries refuses it (a line's input is the condition of
+  // its refusal, and only an example of what it allows).
+  const outcomes = (scenario: TableScenario, carried: boolean) =>
+    lines
+      .filter(
+        (line) =>
+          (line.rows as readonly string[]).includes(scenario.row) &&
+          (!carried ||
+            (line.input !== undefined &&
+              Object.entries(line.input).every(([field, value]) => scenario.input[field] === value))),
       )
-    })
+      .map((line) => {
+        const kind = String(scenario.principal?.kind)
+        return Object.hasOwn(line.cells, kind) ? line.cells[kind as keyof MatrixLine["cells"]].outcome : "refuse"
+      })
+  const allows = (scenario: TableScenario): boolean =>
+    outcomes(scenario, false).includes("allow") && !outcomes(scenario, true).includes("refuse")
   for (const scenario of files.flatMap((file) => file.scenarios))
     if (
       scenario.principal !== undefined &&
