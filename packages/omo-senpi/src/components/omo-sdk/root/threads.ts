@@ -396,7 +396,9 @@ export function threadsNamespace(options: {
   const stopFor = (call: CallOptions) => waitSignal(call, options.ports?.remoteTimers)
   // A session's core failure carries no exception text and no log path (ruling B8): its internal_error is fixed text.
   const failureOf = options.principal.kind === "session" ? sessionFailure : threadFailure
-  const toRoot = <R extends { readonly kind: string }>(answer: R): Exclude<R, { readonly kind: "error" }> | OmoFailure =>
+  const toRoot = <R extends { readonly kind: string }>(
+    answer: R,
+  ): Exclude<R, { readonly kind: "error" }> | OmoFailure =>
     answer.kind === "error"
       ? failureOf((answer as unknown as { readonly error: Parameters<typeof threadFailure>[0] }).error)
       : (answer as Exclude<R, { readonly kind: "error" }>)
@@ -436,7 +438,11 @@ export function threadsNamespace(options: {
       return UNEXPECTED
     }
   }
-  if (options.principal.kind !== "script" && options.principal.kind !== "person" && options.principal.kind !== "session")
+  if (
+    options.principal.kind !== "script" &&
+    options.principal.kind !== "person" &&
+    options.principal.kind !== "session"
+  )
     return {
       members: {},
       releaseLocated: async () => ({ success: false, error: "sender_not_allowed" }),
