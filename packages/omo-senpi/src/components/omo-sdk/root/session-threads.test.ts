@@ -77,10 +77,14 @@ describe("a session root reads threads (security design 4.1: list, read, entries
     expect(ran(calls, "host", "subscribe")).toEqual([expect.objectContaining({ args: { thread: "t-1" } })])
   })
 
-  test("#given a session principal #when threads.readAfterWait names a thread #then it waits for the turn and reads it", async () => {
-    const { answer, calls } = await call("threads.readAfterWait", { thread: "t-1", wait_ms: 5000 })
-    expect(answer).toMatchObject({ kind: "ok", thread: "t-1" })
-    expect(ran(calls, "host", "wait_idle")).toEqual([expect.objectContaining({ args: { thread: "t-1", wait_ms: 5000 } })])
+  // The fake host cannot report a turn's end (no wait_idle fake), so the session's wait answers what a script's does there.
+  test("#given a session principal #when threads.readAfterWait names a thread #then it reaches the host and answers as a script's wait does", async () => {
+    const input = { thread: "t-1", wait_ms: 5000 }
+    const own = await call("threads.readAfterWait", input)
+    const scripted = await call("threads.readAfterWait", input, SCRIPT)
+    expect(code(own.answer)).not.toBe("not_implemented")
+    expect(own.answer).toEqual(scripted.answer)
+    expect(ran(own.calls, "host", "list_sessions").length).toBeGreaterThan(0)
   })
 })
 

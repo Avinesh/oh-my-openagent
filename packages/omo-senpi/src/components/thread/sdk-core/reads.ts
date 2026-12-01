@@ -207,9 +207,10 @@ export function createReads(context: ThreadCoreContext) {
         read: true,
       })
     })
-  // thread_read's receipt branch for this script: the outcome of its own delivery to that exact thread, read before any
-  // view (no conversation read, nothing sent, nothing woken). Its deliveries here are keyed by `cli:<uid>`; those to
-  // another device were the person's own prompt, retained under `person:<uid>` (sdk-send.ts).
+  // thread_read's receipt branch: the outcome of the caller's own delivery to that exact thread, read before any view (no
+  // conversation read, nothing sent, nothing woken). A session's deliveries are keyed by its own principal, as the tool
+  // reads them; a script's here by `cli:<uid>`, and those to another device were the person's own prompt, retained under
+  // `person:<uid>` (sdk-send.ts). No caller reads another principal's receipt (security design 4.1).
   const receipt = (request: CoreReceiptRequest): Promise<ThreadToolResult> =>
     context.guard(
       async () =>
@@ -217,7 +218,7 @@ export function createReads(context: ThreadCoreContext) {
         (await readReceipt(
           store,
           options.remote,
-          `person:${options.uid}`,
+          options.session === undefined ? `person:${options.uid}` : options.session.id,
           request.thread,
           request.delivery_id,
           (surface.now ?? store.now)(),
