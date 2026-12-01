@@ -91,16 +91,18 @@ describe("a session root reads threads (security design 4.1: list, read, entries
 // Security design 4.1, the send lines of the session column: a session sends as itself, names the turn it steers, and
 // its reply to a delivery its run consumed resolves only to that sender, the grant widening only a scope refusal.
 describe("a session root sends as itself (security design 4.1)", () => {
-  const sentBy = (principals: string[]): SetupOptions["wrapStore"] => (store) =>
-    new Proxy(store, {
-      get: (target, key, receiver) =>
-        key === "enqueue"
-          ? async (request: Parameters<GatewayStore["enqueue"]>[0]) => {
-              principals.push(request.sender_principal)
-              return await target.enqueue(request)
-            }
-          : (Reflect.get(target, key, receiver) as GatewayStore[keyof GatewayStore]),
-    })
+  const sentBy =
+    (principals: string[]): SetupOptions["wrapStore"] =>
+    (store) =>
+      new Proxy(store, {
+        get: (target, key, receiver) =>
+          key === "enqueue"
+            ? async (request: Parameters<GatewayStore["enqueue"]>[0]) => {
+                principals.push(request.sender_principal)
+                return await target.enqueue(request)
+              }
+            : (Reflect.get(target, key, receiver) as GatewayStore[keyof GatewayStore]),
+      })
   const replyingTo = (sender: { readonly session_id: string; readonly name?: string }): SetupOptions["caller"] => ({
     callerReplyTargets: () => [sender.session_id],
     callerReplySenders: () => [sender],
@@ -146,6 +148,43 @@ describe("a session root sends as itself (security design 4.1)", () => {
   test("#given a session principal #when threads.sendAndFollow sends #then its stream opens with the send's receipt", async () => {
     const { answer } = await firstEvent("threads.sendAndFollow", { thread: "t-1", message: "hi" })
     expect(answer).toMatchObject({ kind: "event", event: { kind: "receipt" } })
+  })
+})
+
+// Security design 4.1, "Create or open a thread": a session keeps or narrows its own approval mode; wider is
+// scope_denied (permission_preset_wider); a session not told its mode passes only ask.
+describe("a session root creates threads in its own mode or a narrower one (security design 4.1)", () => {
+  const inMode = (mode: string) => [{ port: "session", state: { mode } }]
+  const reason = (answer: unknown): unknown =>
+    Reflect.get(Object(Reflect.get(Object(Reflect.get(Object(answer), "error")), "details")), "reason")
+
+  test("#given a session in workspace mode #when it creates in full-access #then the create is refused as wider and nothing is opened", async () => {
+    const { answer, calls } = await call(
+      "threads.create",
+      { name: "x", permission_preset: "full-access" },
+      SESSION,
+      inMode("workspace"),
+    )
+    expect(code(answer)).toBe("scope_denied")
+    expect(reason(answer)).toBe("permission_preset_wider")
+    expect(ran(calls, "host", "open_session")).toEqual([])
+  })
+
+  test("#given a session in workspace mode #when it creates in read-only #then the mode check lets it through", async () => {
+    const { answer } = await call(
+      "threads.create",
+      { name: "x", permission_preset: "read-only" },
+      SESSION,
+      inMode("workspace"),
+    )
+    expect(code(answer)).not.toBe("scope_denied")
+    expect(code(answer)).not.toBe("not_implemented")
+  })
+
+  test("#given a session not told its mode #when it creates in read-only #then only ask would pass, so it is refused as wider", async () => {
+    const { answer } = await call("threads.create", { name: "x", permission_preset: "read-only" })
+    expect(code(answer)).toBe("scope_denied")
+    expect(reason(answer)).toBe("permission_preset_wider")
   })
 })
 

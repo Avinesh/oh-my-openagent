@@ -7,6 +7,7 @@ import { assembleOmoSdk } from "../../../packages/omo-senpi/src/components/omo-s
 import type { OmoSdkOptions, OmoSdkPorts } from "../../../packages/omo-senpi/src/components/omo-sdk/options"
 import type { CoreLoaders } from "../../../packages/omo-senpi/src/components/omo-sdk/root/members"
 import type { GatewayStore } from "../../../packages/omo-senpi/src/components/thread/gateway/store"
+import type { RemoteThreadSurface } from "../../../packages/omo-senpi/src/components/thread/remote/ports"
 import type { ThreadHost } from "../../../packages/omo-senpi/src/components/thread/tools/ports"
 import type { ScenarioRun, ScenarioSetup } from "../conformance-run"
 import type { TableScenario } from "../expectation"
@@ -93,6 +94,13 @@ function callerOf(caller: SetupOptions["caller"], replyTo: unknown): Pick<OmoSdk
   return { caller: { callerReplyTargets: () => [sender.session_id], callerReplySenders: () => [sender] } }
 }
 
+// The approval mode a scenario states its session runs in (`given: session {mode}`): the remote surface answers it, as
+// the thread component's surface answers the engine's (security design 4.1: a session creates in its own mode or a
+// narrower one).
+function withMode(remote: RemoteThreadSurface, mode: unknown): RemoteThreadSurface {
+  return typeof mode === "string" ? { ...remote, permissionPreset: () => mode } : remote
+}
+
 export function scenarioSetup(scenario: TableScenario, options: SetupOptions = {}): ScenarioSetup {
   const recorder = createRecorder(scenario)
   const scenarioRoot = join(tmpdir(), `${FAKE_HOME_PREFIX}${randomUUID()}`)
@@ -132,7 +140,7 @@ export function scenarioSetup(scenario: TableScenario, options: SetupOptions = {
         hostPort(recorder, { agentDir, cwd: home, elsewhere }, deviceService.clock),
       ),
       store: (options.wrapStore ?? ((store: GatewayStore) => store))(storePort(recorder, () => FIXED_NOW)),
-      remote: remote.remote,
+      remote: withMode(remote.remote, recorder.given("session")["mode"]),
       engine: enginePort(recorder),
       now: () => FIXED_NOW,
       remoteTimers: deviceService.clock,
