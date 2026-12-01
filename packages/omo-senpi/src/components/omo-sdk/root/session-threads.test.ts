@@ -188,6 +188,63 @@ describe("a session root creates threads in its own mode or a narrower one (secu
   })
 })
 
+// Security design 4.1, "Interrupt, close, set model, set reasoning, rename, archive, handoff" (and resume, retract, and
+// threads.aliases.set of 4.6): a session controls any thread it can address, `self` among them; fuzzy matching is its
+// handoff's alone; close with mine closes only a thread it opened.
+describe("a session root controls threads as itself (security design 4.1)", () => {
+  const openedBy = (creator: string): SetupOptions => ({
+    wrapStore: (store) =>
+      new Proxy(store, {
+        get: (target, key, receiver) =>
+          key === "threadOpener"
+            ? async () => ({ creator_durable_id: creator })
+            : (Reflect.get(target, key, receiver) as GatewayStore[keyof GatewayStore]),
+      }),
+  })
+
+  test("#given a session principal #when rename and aliases.set name no thread #then each acts on the session's own thread, where a script is refused", async () => {
+    const renamed = await call("threads.rename", { name: "review" })
+    expect(renamed.answer).toMatchObject({ kind: "ok", thread: "t-1", name: "review" })
+    const aliased = await call("threads.aliases.set", { alias: "rev" })
+    expect(aliased.answer).toMatchObject({ kind: "ok", thread: "t-1", alias: "rev" })
+    expect(code((await call("threads.rename", { name: "review" }, SCRIPT)).answer)).toBe("caller_context_missing")
+  })
+
+  test("#given a session principal #when it interrupts, sets reasoning on, resumes and retracts on another thread #then each reaches that thread as a script's does", async () => {
+    const interrupted = await call("threads.interrupt", { thread: "t-1" })
+    expect(ran(interrupted.calls, "host", "abort")).toEqual([expect.objectContaining({ args: { thread: "t-1" } })])
+    const reasoned = await call("threads.setReasoning", { thread: "t-1", level: "high" })
+    expect(reasoned.answer).toMatchObject({ kind: "ok", thread: "t-1", level: "high" })
+    const resumed = await call("threads.resume", { thread: "t-3", all_scope: true })
+    expect(resumed.answer).toMatchObject({ kind: "ok", thread: "t-3", resumed: true })
+    const retracted = await call("threads.retract", { thread: "t-1", turn_id: "1" })
+    expect(retracted.answer).toEqual((await call("threads.retract", { thread: "t-1", turn_id: "1" }, SCRIPT)).answer)
+  })
+
+  test("#given a session principal #when it resumes its own thread #then the resume is refused as a loop, its caller being the session", async () => {
+    const { answer, calls } = await call("threads.resume", { thread: "t-1" })
+    expect(code(answer)).toBe("loop_detected")
+    expect(ran(calls, "host", "resume_session")).toEqual([])
+  })
+
+  test("#given a near name #when a session hands off with match fuzzy #then it reaches the closest thread, where a script's handoff is exact", async () => {
+    const input = { thread: "lane t", message: "take over", match: "fuzzy" }
+    const { answer, calls } = await call("threads.handoff", input)
+    expect(answer).toMatchObject({ kind: "ok", thread: "t-2" })
+    expect(ran(calls, "remote", "sessions.send")).toEqual([expect.objectContaining({ args: { thread: "studio/t-2" } })])
+    expect(code((await call("threads.handoff", input, SCRIPT)).answer)).toBe("not_found")
+  })
+
+  test("#given close with mine #when the session did not open the thread #then it is refused not_creator, and a thread it opened goes on to the close", async () => {
+    const input = { thread: "t-3", all_scope: true, mine: true }
+    const other = await call("threads.close", input, SESSION, [], openedBy("t-9"))
+    expect(code(other.answer)).toBe("not_creator")
+    const own = await call("threads.close", input, SESSION, [], openedBy("t-1"))
+    expect(code(own.answer)).not.toBe("not_creator")
+    expect(code(own.answer)).not.toBe("not_implemented")
+  })
+})
+
 // Security design 4.1, "Read a delivery receipt": own deliveries only. The store keys a delivery by its sender
 // principal, so the principal a receipt read asks under decides whose deliveries it can see.
 describe("a session root reads its own delivery receipts only (security design 4.1)", () => {
